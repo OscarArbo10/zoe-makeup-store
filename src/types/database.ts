@@ -97,6 +97,7 @@ export interface Product {
   image_url: string | null;
   image_urls: string[];
   has_shades: boolean;
+  is_new?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;

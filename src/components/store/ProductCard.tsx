@@ -172,6 +172,11 @@ export const ProductCard = memo(function ProductCard({
 
         {/* Badges superiores */}
         <div className="absolute left-2 top-2 flex flex-wrap gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
+          {product.is_new && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#D85C8A] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-sm sm:px-2.5 sm:py-1 sm:text-[11px]">
+              NUEVO
+            </span>
+          )}
           {categoryName && (
             <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#2D2226] shadow-sm backdrop-blur-sm sm:px-3 sm:py-1 sm:text-[11px]">
               {categoryName}

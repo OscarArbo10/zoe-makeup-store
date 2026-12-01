@@ -54,20 +54,7 @@ async function getCatalogData(): Promise<{
         .from("products")
         .select(
           `
-          id,
-          category_id,
-          brand_id,
-          name,
-          slug,
-          description,
-          retail_price,
-          wholesale_price,
-          image_url,
-          image_urls,
-          has_shades,
-          is_active,
-          created_at,
-          updated_at,
+          *,
           product_variants (
             id,
             product_id,

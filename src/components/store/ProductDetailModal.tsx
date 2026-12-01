@@ -258,6 +258,11 @@ export function ProductDetailModal({
           {/* Columna derecha: información, descripción, tonos (si aplica) y compra */}
           <div className="flex flex-col p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2 pr-8">
+              {product.is_new && (
+                <span className="rounded-full bg-[#D85C8A] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-xs">
+                  NUEVO
+                </span>
+              )}
               {categoryName && (
                 <span className="rounded-full bg-[#FFF1F5] px-3 py-1 text-[11px] font-semibold text-[#B94470] ring-1 ring-[#FAD4E4]">
                   {categoryName}

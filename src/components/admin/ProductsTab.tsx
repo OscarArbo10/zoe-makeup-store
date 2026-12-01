@@ -14,6 +14,7 @@ import {
   Palette,
   Plus,
   Save,
+  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -51,6 +52,7 @@ interface ProductFormState {
   image_urls: string[];
   has_shades: boolean;
   default_stock: string;
+  is_new: boolean;
   is_active: boolean;
 }
 
@@ -76,6 +78,7 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   image_urls: [],
   has_shades: true,
   default_stock: "10",
+  is_new: false,
   is_active: true,
 };
 
@@ -156,6 +159,7 @@ export function ProductsTab({
       image_urls: existingImages,
       has_shades: product.has_shades ?? true,
       default_stock: String(product.product_variants[0]?.stock ?? 10),
+      is_new: Boolean(product.is_new),
       is_active: product.is_active,
     });
     setProductModalOpen(true);
@@ -310,6 +314,7 @@ export function ProductsTab({
         image_url: finalImages[0] ?? null,
         image_urls: finalImages,
         has_shades: productForm.has_shades,
+        is_new: productForm.is_new,
         is_active: productForm.is_active,
         updated_at: new Date().toISOString(),
       };
@@ -407,6 +412,38 @@ export function ProductsTab({
       notify(
         "error",
         err instanceof Error ? err.message : "No se pudo cambiar el estado."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleProductNew = async (product: ProductWithVariants) => {
+    setBusyId(product.id);
+    try {
+      const supabase = createClient();
+      const nextNew = !product.is_new;
+      const { error } = await supabase
+        .from("products")
+        .update({
+          is_new: nextNew,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", product.id);
+      if (error) throw new Error(error.message);
+      notify(
+        "success",
+        nextNew
+          ? 'Etiqueta "NUEVO" activada en el producto.'
+          : 'Etiqueta "NUEVO" quitada del producto.'
+      );
+      await Promise.all([onRefresh(), revalidateCatalog()]);
+    } catch (err) {
+      notify(
+        "error",
+        err instanceof Error
+          ? err.message
+          : 'No se pudo cambiar la etiqueta "NUEVO".'
       );
     } finally {
       setBusyId(null);
@@ -705,6 +742,11 @@ export function ProductsTab({
                         >
                           {product.is_active ? "Activo" : "Oculto"}
                         </span>
+                        {product.is_new && (
+                          <span className="rounded-full bg-[#D85C8A] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                            NUEVO
+                          </span>
+                        )}
                         <span className="rounded-full bg-[#FFF1F5] px-2.5 py-0.5 text-[11px] font-medium text-[#B94470]">
                           {categoryNameById(product.category_id)}
                         </span>
@@ -832,6 +874,25 @@ export function ProductsTab({
                         )}
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProductNew(product)}
+                      disabled={busyId === product.id}
+                      title={
+                        product.is_new
+                          ? 'Quitar etiqueta "NUEVO"'
+                          : 'Marcar como "NUEVO"'
+                      }
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
+                        product.is_new
+                          ? "border-[#D85C8A] bg-[#D85C8A] text-white"
+                          : "border-[#FAD4E4] text-[#B94470] hover:bg-[#FFF1F5]"
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      NUEVO
+                    </button>
 
                     <button
                       type="button"
@@ -1361,20 +1422,37 @@ export function ProductsTab({
                 )}
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#2D2226]">
-                <input
-                  type="checkbox"
-                  checked={productForm.is_active}
-                  onChange={(e) =>
-                    setProductForm((prev) => ({
-                      ...prev,
-                      is_active: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 accent-[#D85C8A]"
-                />
-                Producto visible en la tienda pública
-              </label>
+              <div className="space-y-2.5">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#2D2226]">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_new}
+                    onChange={(e) =>
+                      setProductForm((prev) => ({
+                        ...prev,
+                        is_new: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-[#D85C8A]"
+                  />
+                  Mostrar etiqueta &ldquo;NUEVO&rdquo; en la tienda
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#2D2226]">
+                  <input
+                    type="checkbox"
+                    checked={productForm.is_active}
+                    onChange={(e) =>
+                      setProductForm((prev) => ({
+                        ...prev,
+                        is_active: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-[#D85C8A]"
+                  />
+                  Producto visible en la tienda pública
+                </label>
+              </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
