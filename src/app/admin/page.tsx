@@ -55,8 +55,9 @@ async function AdminContent() {
         .order("created_at", { ascending: false }),
       supabase
         .from("orders")
-        .select(`*, order_items (*)`)
-        .order("created_at", { ascending: false }),
+        .select(`*, order_items (*)`, { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(0, 49),
     ]);
 
   const settings =
@@ -72,6 +73,7 @@ async function AdminContent() {
     ),
   }));
   const orders = (ordersRes.data as OrderWithItems[] | null) ?? [];
+  const ordersTotalCount = ordersRes.count ?? orders.length;
 
   return (
     <AdminDashboard
@@ -81,6 +83,7 @@ async function AdminContent() {
       initialBrands={brands}
       initialProducts={products}
       initialOrders={orders}
+      initialOrdersCount={ordersTotalCount}
     />
   );
 }

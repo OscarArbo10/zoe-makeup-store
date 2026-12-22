@@ -19,11 +19,23 @@ import { updateOrderStatus } from "@/app/admin/actions";
 
 interface OrdersTabProps {
   orders: OrderWithItems[];
+  totalOrdersCount: number;
+  hasMoreOrders: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => Promise<void>;
   storeName: string;
   onRefresh: () => Promise<void>;
 }
 
-export function OrdersTab({ orders, storeName, onRefresh }: OrdersTabProps) {
+export function OrdersTab({
+  orders,
+  totalOrdersCount,
+  hasMoreOrders,
+  loadingMore,
+  onLoadMore,
+  storeName,
+  onRefresh,
+}: OrdersTabProps) {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -313,6 +325,22 @@ export function OrdersTab({ orders, storeName, onRefresh }: OrdersTabProps) {
               </div>
             );
           })}
+
+          {hasMoreOrders && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <p className="text-xs text-[#2D2226]/60">
+                Mostrando {orders.length} de {totalOrdersCount} pedidos
+              </p>
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={loadingMore}
+                className="cursor-pointer rounded-2xl border border-[#FAD4E4] bg-white px-5 py-2.5 text-xs font-semibold text-[#B94470] shadow-xs transition-colors hover:bg-[#FFF1F5] disabled:opacity-60"
+              >
+                {loadingMore ? "Cargando pedidos..." : "Cargar más pedidos"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

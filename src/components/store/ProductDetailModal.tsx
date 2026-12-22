@@ -50,6 +50,7 @@ export function ProductDetailModal({
     defaultVariantId
   );
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
   const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,7 +172,7 @@ export function ProductDetailModal({
               onTouchStart={hasMultiplePhotos ? handleTouchStart : undefined}
               onTouchEnd={hasMultiplePhotos ? handleTouchEnd : undefined}
             >
-              {displayImageUrl ? (
+              {displayImageUrl && !failedUrls[displayImageUrl] ? (
                 <Image
                   src={displayImageUrl}
                   alt={`${product.name}${
@@ -181,6 +182,12 @@ export function ProductDetailModal({
                   }`}
                   fill
                   sizes="(max-width: 768px) 100vw, 384px"
+                  onError={() =>
+                    setFailedUrls((prev) => ({
+                      ...prev,
+                      [displayImageUrl]: true,
+                    }))
+                  }
                   className="object-cover"
                 />
               ) : (

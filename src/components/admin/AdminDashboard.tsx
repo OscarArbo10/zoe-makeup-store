@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -54,6 +54,7 @@ interface AdminDashboardProps {
   initialBrands: Brand[];
   initialProducts: ProductWithVariants[];
   initialOrders: OrderWithItems[];
+  initialOrdersCount: number;
 }
 
 export function AdminDashboard({
@@ -63,6 +64,7 @@ export function AdminDashboard({
   initialBrands,
   initialProducts,
   initialOrders,
+  initialOrdersCount,
 }: AdminDashboardProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("products");
@@ -72,6 +74,13 @@ export function AdminDashboard({
   const [products, setProducts] =
     useState<ProductWithVariants[]>(initialProducts);
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders);
+  const [ordersTotalCount, setOrdersTotalCount] =
+    useState<number>(initialOrdersCount);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
+  const ordersLengthRef = useRef(initialOrders.length);
+  useEffect(() => {
+    ordersLengthRef.current = orders.length;
+  }, [orders.length]);
   const [refreshing, setRefreshing] = useState(false);
 
   const refreshSettings = useCallback(async () => {
@@ -124,12 +133,41 @@ export function AdminDashboard({
 
   const refreshOrders = useCallback(async () => {
     const supabase = createClient();
-    const { data } = await supabase
+    const limit = Math.max(49, ordersLengthRef.current - 1);
+    const { data, count } = await supabase
       .from("orders")
-      .select(`*, order_items (*)`)
-      .order("created_at", { ascending: false });
-    if (data) setOrders(data as OrderWithItems[]);
+      .select(`*, order_items (*)`, { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(0, limit);
+    if (data) {
+      setOrders(data as OrderWithItems[]);
+      if (typeof count === "number") setOrdersTotalCount(count);
+    }
   }, []);
+
+  const loadMoreOrders = useCallback(async () => {
+    if (loadingMoreOrders) return;
+    setLoadingMoreOrders(true);
+    try {
+      const supabase = createClient();
+      const start = ordersLengthRef.current;
+      const { data, count } = await supabase
+        .from("orders")
+        .select(`*, order_items (*)`, { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(start, start + 49);
+      if (data) {
+        const nextBatch = data as OrderWithItems[];
+        setOrders((prev) => {
+          const seen = new Set(prev.map((o) => o.id));
+          return [...prev, ...nextBatch.filter((o) => !seen.has(o.id))];
+        });
+        if (typeof count === "number") setOrdersTotalCount(count);
+      }
+    } finally {
+      setLoadingMoreOrders(false);
+    }
+  }, [loadingMoreOrders]);
 
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -323,6 +361,10 @@ export function AdminDashboard({
         {activeTab === "orders" && (
           <OrdersTab
             orders={orders}
+            totalOrdersCount={ordersTotalCount}
+            hasMoreOrders={orders.length < ordersTotalCount}
+            loadingMore={loadingMoreOrders}
+            onLoadMore={loadMoreOrders}
             storeName={settings.store_name || "ZOÉ COSMETICS"}
             onRefresh={async () => {
               await Promise.all([refreshOrders(), refreshProducts()]);

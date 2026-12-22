@@ -29,6 +29,7 @@ export const ProductCard = memo(function ProductCard({
   );
 
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [failedUrls, setFailedUrls] = useState<Record<string, true>>({});
   const touchStartXRef = useRef<number | null>(null);
 
   const galleryImages = useMemo(() => {
@@ -104,13 +105,16 @@ export const ProductCard = memo(function ProductCard({
         onTouchStart={hasMultiplePhotos ? handleTouchStart : undefined}
         onTouchEnd={hasMultiplePhotos ? handleTouchEnd : undefined}
       >
-        {displayImageUrl ? (
+        {displayImageUrl && !failedUrls[displayImageUrl] ? (
           <Image
             src={displayImageUrl}
             alt={product.name}
             fill
             sizes="(max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
             loading={index < 4 ? "eager" : "lazy"}
+            onError={() =>
+              setFailedUrls((prev) => ({ ...prev, [displayImageUrl]: true }))
+            }
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (

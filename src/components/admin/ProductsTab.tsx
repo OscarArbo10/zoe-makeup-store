@@ -28,7 +28,10 @@ import type {
 } from "@/types/database";
 import { formatCOP, slugify } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { uploadProductImage } from "@/lib/supabase/storage";
+import {
+  deleteProductImages,
+  uploadProductImage,
+} from "@/lib/supabase/storage";
 import { revalidateCatalog } from "@/app/admin/actions";
 
 interface ProductsTabProps {
@@ -405,6 +408,20 @@ export function ProductsTab({
         setExpandedProductId(savedProductId);
       }
 
+      if (productForm.id) {
+        const prevProd = products.find((p) => p.id === productForm.id);
+        const prevUrls = [
+          ...(prevProd?.image_urls ?? []),
+          prevProd?.image_url ?? null,
+        ];
+        const removedUrls = prevUrls
+          .filter((url): url is string => Boolean(url))
+          .filter((url) => !finalImages.includes(url));
+        if (removedUrls.length > 0) {
+          void deleteProductImages(removedUrls);
+        }
+      }
+
       // Si el producto no funciona con tonos, asegurar una variante única automática con el stock indicado
       if (!productForm.has_shades && savedProductId) {
         const stockVal = Math.max(
@@ -533,6 +550,11 @@ export function ProductsTab({
         .delete()
         .eq("id", product.id);
       if (error) throw new Error(error.message);
+      void deleteProductImages([
+        product.image_url,
+        ...(product.image_urls ?? []),
+        ...product.product_variants.map((v) => v.image_url),
+      ]);
       notify("success", "Producto eliminado.");
       await Promise.all([onRefresh(), revalidateCatalog()]);
     } catch (err) {
@@ -615,11 +637,20 @@ export function ProductsTab({
       };
 
       if (variantForm.id) {
+        const prevVariant = products
+          .flatMap((p) => p.product_variants)
+          .find((v) => v.id === variantForm.id);
         const { error } = await supabase
           .from("product_variants")
           .update(payload)
           .eq("id", variantForm.id);
         if (error) throw new Error(error.message);
+        if (
+          prevVariant?.image_url &&
+          prevVariant.image_url !== payload.image_url
+        ) {
+          void deleteProductImages([prevVariant.image_url]);
+        }
         notify("success", "Tono actualizado.");
       } else {
         const { error } = await supabase
@@ -651,6 +682,9 @@ export function ProductsTab({
         .delete()
         .eq("id", variant.id);
       if (error) throw new Error(error.message);
+      if (variant.image_url) {
+        void deleteProductImages([variant.image_url]);
+      }
       notify("success", "Tono eliminado.");
       await Promise.all([onRefresh(), revalidateCatalog()]);
     } catch (err) {

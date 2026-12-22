@@ -213,3 +213,38 @@ export async function uploadProductImage(
 
   return publicUrl;
 }
+
+/**
+ * Elimina archivos del bucket `product-images` a partir de sus URLs públicas.
+ * Operación best-effort para evitar imágenes huérfanas sin bloquear al usuario.
+ */
+export async function deleteProductImages(
+  urls: (string | null | undefined)[]
+): Promise<void> {
+  const marker = `/storage/v1/object/public/${BUCKET_NAME}/`;
+  const paths = Array.from(
+    new Set(
+      urls
+        .filter((u): u is string => typeof u === "string" && u.includes(marker))
+        .map((u) => {
+          const idx = u.indexOf(marker);
+          const raw = u.slice(idx + marker.length).split("?")[0];
+          try {
+            return decodeURIComponent(raw);
+          } catch {
+            return raw;
+          }
+        })
+        .filter(Boolean)
+    )
+  );
+
+  if (paths.length === 0) return;
+
+  try {
+    const supabase = createClient();
+    await supabase.storage.from(BUCKET_NAME).remove(paths);
+  } catch {
+    // Limpieza best-effort
+  }
+}

@@ -28,7 +28,7 @@ async function getCatalogData(): Promise<{
   products: ProductWithVariants[];
 }> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife("hours");
   cacheTag("catalog");
 
   const supabase = createPublicClient();
@@ -71,6 +71,21 @@ async function getCatalogData(): Promise<{
         .eq("product_variants.is_active", true)
         .order("created_at", { ascending: false }),
     ]);
+
+  if (
+    settingsRes.error ||
+    categoriesRes.error ||
+    brandsRes.error ||
+    productsRes.error
+  ) {
+    throw new Error(
+      productsRes.error?.message ||
+        categoriesRes.error?.message ||
+        brandsRes.error?.message ||
+        settingsRes.error?.message ||
+        "Error al cargar el catálogo desde Supabase."
+    );
+  }
 
   const settings: StoreSettings =
     (settingsRes.data as StoreSettings | null) ?? DEFAULT_SETTINGS;
