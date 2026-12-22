@@ -100,6 +100,9 @@ export function ProductsTab({
   const [photoUrlInput, setPhotoUrlInput] = useState("");
   const [savingProduct, setSavingProduct] = useState(false);
   const [uploadingProductImg, setUploadingProductImg] = useState(false);
+  const [productModalError, setProductModalError] = useState<string | null>(
+    null
+  );
 
   const [expandedProductId, setExpandedProductId] = useState<string | null>(
     products[0]?.id ?? null
@@ -108,6 +111,9 @@ export function ProductsTab({
   const [variantForm, setVariantForm] = useState<VariantFormState | null>(null);
   const [savingVariant, setSavingVariant] = useState(false);
   const [uploadingVariantImg, setUploadingVariantImg] = useState(false);
+  const [variantModalError, setVariantModalError] = useState<string | null>(
+    null
+  );
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -121,6 +127,7 @@ export function ProductsTab({
   };
 
   const openCreateProduct = () => {
+    setProductModalError(null);
     setCreatingCategory(categories.length === 0);
     setNewCategoryName("");
     setCreatingBrand(brands.length === 0);
@@ -135,6 +142,7 @@ export function ProductsTab({
   };
 
   const openEditProduct = (product: ProductWithVariants) => {
+    setProductModalError(null);
     const existingImages =
       product.image_urls && product.image_urls.length > 0
         ? product.image_urls
@@ -172,6 +180,7 @@ export function ProductsTab({
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
     setUploadingProductImg(true);
+    setProductModalError(null);
     try {
       const uploadedUrls = await Promise.all(
         files.map((file) => uploadProductImage(file, "products"))
@@ -187,10 +196,10 @@ export function ProductsTab({
           : `${uploadedUrls.length} fotos subidas correctamente.`
       );
     } catch (err) {
-      notify(
-        "error",
-        err instanceof Error ? err.message : "Error al subir las imágenes."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Error al subir las imágenes.";
+      setProductModalError(msg);
+      notify("error", msg);
     } finally {
       setUploadingProductImg(false);
       e.target.value = "";
@@ -227,6 +236,7 @@ export function ProductsTab({
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProduct(true);
+    setProductModalError(null);
     try {
       const supabase = createClient();
       const refreshTasks: Promise<unknown>[] = [];
@@ -319,25 +329,80 @@ export function ProductsTab({
         updated_at: new Date().toISOString(),
       };
 
-      let savedProductId = productForm.id;
-
-      if (productForm.id) {
-        const { error } = await supabase
-          .from("products")
-          .update(payload)
-          .eq("id", productForm.id);
-        if (error) throw new Error(error.message);
-      } else {
+      const saveProductRow = async (
+        rowPayload: Record<string, unknown>
+      ): Promise<string | null> => {
+        if (productForm.id) {
+          const { error } = await supabase
+            .from("products")
+            .update(rowPayload)
+            .eq("id", productForm.id);
+          if (error) throw new Error(error.message);
+          return productForm.id;
+        }
         const { data, error } = await supabase
           .from("products")
-          .insert(payload)
+          .insert(rowPayload)
           .select("id")
           .single();
         if (error) throw new Error(error.message);
-        savedProductId = data?.id ?? null;
-        if (savedProductId && productForm.has_shades) {
-          setExpandedProductId(savedProductId);
+        return data?.id ?? null;
+      };
+
+      let savedProductId: string | null = null;
+      let skippedIsNew = false;
+
+      try {
+        savedProductId = await saveProductRow(payload);
+      } catch (firstErr) {
+        const msg = firstErr instanceof Error ? firstErr.message : "";
+        let retryPayload: Record<string, unknown> = { ...payload };
+        let shouldRetry = false;
+
+        if (msg.includes("is_new")) {
+          const { is_new: _ignored, ...withoutIsNew } = retryPayload;
+          void _ignored;
+          retryPayload = withoutIsNew;
+          skippedIsNew = Boolean(productForm.is_new);
+          shouldRetry = true;
         }
+
+        if (
+          !productForm.id &&
+          (msg.includes("products_slug_key") ||
+            msg.toLowerCase().includes("duplicate key"))
+        ) {
+          retryPayload = {
+            ...retryPayload,
+            slug: `${finalSlug}-${Date.now().toString(36).slice(-4)}`,
+          };
+          shouldRetry = true;
+        }
+
+        if (!shouldRetry) throw firstErr;
+
+        try {
+          savedProductId = await saveProductRow(retryPayload);
+        } catch (secondErr) {
+          const msg2 = secondErr instanceof Error ? secondErr.message : "";
+          if (
+            !productForm.id &&
+            (msg2.includes("products_slug_key") ||
+              msg2.toLowerCase().includes("duplicate key"))
+          ) {
+            retryPayload = {
+              ...retryPayload,
+              slug: `${finalSlug}-${Date.now().toString(36).slice(-4)}`,
+            };
+            savedProductId = await saveProductRow(retryPayload);
+          } else {
+            throw secondErr;
+          }
+        }
+      }
+
+      if (!productForm.id && savedProductId && productForm.has_shades) {
+        setExpandedProductId(savedProductId);
       }
 
       // Si el producto no funciona con tonos, asegurar una variante única automática con el stock indicado
@@ -376,7 +441,9 @@ export function ProductsTab({
 
       notify(
         "success",
-        productForm.id
+        skippedIsNew
+          ? "Producto guardado (ejecuta el SQL de is_new en Supabase para activar la etiqueta NUEVO)."
+          : productForm.id
           ? "Producto actualizado."
           : productForm.has_shades
           ? "Producto creado. Ahora puedes agregarle tonos."
@@ -386,10 +453,10 @@ export function ProductsTab({
       setProductModalOpen(false);
       await Promise.all([onRefresh(), revalidateCatalog(), ...refreshTasks]);
     } catch (err) {
-      notify(
-        "error",
-        err instanceof Error ? err.message : "No se pudo guardar el producto."
-      );
+      const msg =
+        err instanceof Error ? err.message : "No se pudo guardar el producto.";
+      setProductModalError(msg);
+      notify("error", msg);
     } finally {
       setSavingProduct(false);
     }
@@ -480,6 +547,7 @@ export function ProductsTab({
 
   // --- Gestión de tonos (product_variants) ---
   const openCreateVariant = (productId: string) => {
+    setVariantModalError(null);
     setExpandedProductId(productId);
     setVariantForm({
       id: null,
@@ -493,6 +561,7 @@ export function ProductsTab({
   };
 
   const openEditVariant = (variant: ProductVariant) => {
+    setVariantModalError(null);
     setVariantForm({
       id: variant.id,
       product_id: variant.product_id,
@@ -510,6 +579,7 @@ export function ProductsTab({
     const file = e.target.files?.[0];
     if (!file || !variantForm) return;
     setUploadingVariantImg(true);
+    setVariantModalError(null);
     try {
       const publicUrl = await uploadProductImage(file, "shades");
       setVariantForm((prev) =>
@@ -517,10 +587,10 @@ export function ProductsTab({
       );
       notify("success", "Foto del tono subida correctamente.");
     } catch (err) {
-      notify(
-        "error",
-        err instanceof Error ? err.message : "Error al subir la foto del tono."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Error al subir la foto del tono.";
+      setVariantModalError(msg);
+      notify("error", msg);
     } finally {
       setUploadingVariantImg(false);
       e.target.value = "";
@@ -531,6 +601,7 @@ export function ProductsTab({
     e.preventDefault();
     if (!variantForm) return;
     setSavingVariant(true);
+    setVariantModalError(null);
 
     try {
       const supabase = createClient();
@@ -561,10 +632,10 @@ export function ProductsTab({
       setVariantForm(null);
       await Promise.all([onRefresh(), revalidateCatalog()]);
     } catch (err) {
-      notify(
-        "error",
-        err instanceof Error ? err.message : "No se pudo guardar el tono."
-      );
+      const msg =
+        err instanceof Error ? err.message : "No se pudo guardar el tono.";
+      setVariantModalError(msg);
+      notify("error", msg);
     } finally {
       setSavingVariant(false);
     }
@@ -1454,6 +1525,12 @@ export function ProductsTab({
                 </label>
               </div>
 
+              {productModalError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  {productModalError}
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1636,6 +1713,12 @@ export function ProductsTab({
                 />
                 Tono activo en la tienda
               </label>
+
+              {variantModalError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  {variantModalError}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
